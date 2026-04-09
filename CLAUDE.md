@@ -21,16 +21,20 @@ React (Vite) → CloudFront (HTTPS) → S3 Static Site
 ## Users
 
 Two users, selected via dropdown (no authentication):
-- **Brad** — Fat Loss + Conditioning (3-day plan + optional climbmill)
-- **Heather** — Strength Training (3-day plan)
+- **Brad** — Fat Loss + Conditioning (4 workout types: Full Body Strength + Swim, Swim Conditioning, Full Body + Accessories + Cardio, Active Recovery Climbmill)
+- **Heather** — Strength Training (3 workout types: Upper Body, Lower Body, Full Body + Cardio)
 
-Each user has their own workout plan, week data, and progress history.
+Each user has their own workout types, week data, and progress history. Users pick which workout type to do on any given day.
 
 ## Key Features
 
-### Calendar-Based Week Tracking
+### Flexible Calendar-Based Scheduling
+- Mon-Sun calendar grid shows the full week — tap any day to log a workout
+- No fixed day assignments — users pick their workout type each day they train
+- **Workout type picker** with auto-suggestions based on what's been done that week
+- **Suggestion engine** (`src/suggestionEngine.js`) recommends workout types intelligently
+- Users can work out 1-7 days per week — fully fluid scheduling
 - Uses ISO 8601 calendar weeks (e.g., `2026-W15`)
-- Auto-detects current week on load
 - Navigate with arrows, tap date range to jump to today
 - Week data stored as `{userId}/weeks/2026-W15.json`
 - Skipped weeks simply have no data — no gaps to manage
@@ -72,19 +76,22 @@ Each user has their own workout plan, week data, and progress history.
 ```
 src/
   main.jsx                    # React entry point
-  WorkoutTracker.jsx          # Main app shell (~300 lines)
+  WorkoutTracker.jsx          # Main app shell, data model, V1→V2 migration
   api.js                      # API abstraction (localStorage locally, HTTP in prod)
-  calendarWeek.js             # ISO week helpers (getWeekKey, shiftWeek, formatWeekRange)
+  calendarWeek.js             # ISO week helpers + getDaysOfWeek, getDowFromDate
   recoveryEngine.js           # Rules-based recovery scoring engine
+  suggestionEngine.js         # Workout type suggestion engine (Claude API-swappable)
   stretches.js                # Stretch database with muscle group mapping
   machines.js                 # Matrix Fitness machine data (images, URLs)
   plans/
     index.js                  # User list and plan lookup
-    brad.js                   # Brad's workout plan
-    sarah.js                  # Heather's workout plan
+    brad.js                   # Brad's workout types (workoutTypes[])
+    sarah.js                  # Heather's workout types (workoutTypes[])
   components/
+    CalendarGrid.jsx          # Mon-Sun calendar row with workout dots
+    WorkoutTypePicker.jsx     # Auto-suggest modal for choosing workout type
     UserSelector.jsx          # User dropdown
-    DayView.jsx               # Day content wrapper with progress bar
+    DayView.jsx               # Workout content wrapper with progress bar
     StrengthSection.jsx       # Exercise cards with weight inputs + machine viewer
     SwimSection.jsx           # Swim checklist
     CardioSection.jsx         # Cardio checklist
@@ -140,6 +147,10 @@ npm run infra:diff       # Preview infrastructure changes
 
 - **Local mode**: When `VITE_API_URL` is not set, the app falls back to localStorage. In production builds, it auto-detects and uses `/api/*` (CloudFront proxy to API Gateway).
 - **Adding a new user**: Add to `src/plans/index.js`, create a plan file in `src/plans/`, add to `infra/seed-data/users.json`, create seed directories.
-- **Adding a new exercise**: Add to the relevant plan file. The recovery engine and stretch guide auto-adapt based on exercise names and section types.
+- **Adding a new workout type**: Add to the user's plan file in `src/plans/`. Give it a unique `id`, descriptive `name`, and `sections[]`. The suggestion engine, recovery engine, and stretch guide auto-adapt.
+- **Adding a new exercise**: Add to the relevant workout type's sections in the plan file. Exercise IDs (e.g., `d1_legpress`) are stable keys for weight history — never change them.
 - **Recovery engine extensibility**: The `scoreRecovery(day)` function can be replaced with a Claude API call. The interface is `day → scored items[]`.
+- **Suggestion engine extensibility**: The `suggestWorkout(context)` function in `src/suggestionEngine.js` can be replaced with a Claude API call. Interface: `{ workoutTypes, weekData, targetDay } → { suggestedTypeId, confidence, reason, alternatives }`.
+- **Data migration**: Week data has two formats. V1 (flat `exercises/swim/cardio/recovery` maps) is auto-migrated to V2 (per-calendar-day `days` map) on read. ProgressReport handles both formats via `getExerciseFromWeekData()` helper.
 - **Machine images**: Sourced from Matrix Fitness CDN (`assets.jhtbrand.co`). Add new machines to `src/machines.js`.
+- **Plan file structure**: Plans use `workoutTypes[]` (not `days[]`). Each workout type has `id`, `legacyId` (for V1 migration), `name`, `desc`, `duration`, `color`, `optional`, and `sections[]`.

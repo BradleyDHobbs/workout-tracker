@@ -1,23 +1,24 @@
 import { useState, useEffect } from "react";
 import { fetchWeekRange } from "../api";
 import { weeksAgo, getWeekNumber, enumerateWeeks, formatWeekRange } from "../calendarWeek";
+import { getExerciseFromWeekData, getWeekCompletion } from "../WorkoutTracker";
 
 function getStrengthProgression(weeks, plan) {
   const exercises = [];
-  plan.days.forEach((day) => {
-    day.sections
+  const workoutTypes = plan.workoutTypes || plan.days || [];
+  workoutTypes.forEach((wt) => {
+    wt.sections
       .filter((s) => s.type === "strength")
       .forEach((sec) => {
         sec.exercises.forEach((ex) => {
           const weeklyWeights = weeks.map((w) => {
-            if (!w || !w.exercises || !w.exercises[ex.id]) return null;
-            // Take the max weight used across sets
-            const weights = w.exercises[ex.id].weights
+            const exData = getExerciseFromWeekData(w, ex.id);
+            if (!exData) return null;
+            const weights = exData.weights
               .filter((v) => v && !isNaN(Number(v)))
               .map(Number);
             return weights.length > 0 ? Math.max(...weights) : null;
           });
-          // Only include if there's at least one recorded weight
           if (weeklyWeights.some((w) => w !== null)) {
             exercises.push({ id: ex.id, name: ex.name, machine: ex.machine, weeklyWeights });
           }
@@ -38,34 +39,7 @@ function getBodyweightTrend(weeks) {
 function getCompletionRates(weeks, plan) {
   return weeks.map((w) => {
     if (!w) return null;
-    let total = 0;
-    let done = 0;
-    plan.days.forEach((day) => {
-      day.sections.forEach((sec) => {
-        if (sec.type === "strength") {
-          sec.exercises.forEach((ex) => {
-            const d = w.exercises?.[ex.id];
-            for (let i = 0; i < ex.sets; i++) {
-              total++;
-              if (d && d.completed[i]) done++;
-            }
-          });
-        }
-        if (sec.type === "swim") {
-          sec.items.forEach((_, i) => {
-            total++;
-            if (w.swim?.[`${day.id}_swim_${i}`]) done++;
-          });
-        }
-        if (sec.type === "cardio") {
-          sec.items.forEach((_, i) => {
-            total++;
-            if (w.cardio?.[`${day.id}_cardio_${i}`]) done++;
-          });
-        }
-      });
-    });
-    return total > 0 ? Math.round((done / total) * 100) : 0;
+    return getWeekCompletion(w, plan);
   });
 }
 

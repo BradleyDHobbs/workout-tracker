@@ -110,3 +110,39 @@ export function weeksAgo(weekKey, n) {
   start.setDate(start.getDate() - n * 7);
   return getWeekKey(start);
 }
+
+const DOW_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
+const DOW_LABELS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
+/**
+ * Get all 7 days of the week with their dow key, date, and label
+ * @returns {Array<{ dow: string, date: Date, label: string, isToday: boolean }>}
+ */
+export function getDaysOfWeek(weekKey) {
+  const monday = getWeekStart(weekKey);
+  const today = new Date();
+  const todayStr = `${today.getFullYear()}-${today.getMonth()}-${today.getDate()}`;
+  const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+  return DOW_KEYS.map((dow, i) => {
+    const date = new Date(monday);
+    date.setDate(monday.getDate() + i);
+    const dateStr = `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
+    return {
+      dow,
+      date,
+      dayOfMonth: date.getDate(),
+      label: `${months[date.getMonth()]} ${date.getDate()}`,
+      dowLabel: DOW_LABELS[i],
+      isToday: dateStr === todayStr,
+    };
+  });
+}
+
+/**
+ * Get the dow key for a Date object: "mon" through "sun"
+ */
+export function getDowFromDate(date) {
+  const jsDay = date.getDay(); // 0=Sun, 1=Mon, ...
+  return DOW_KEYS[jsDay === 0 ? 6 : jsDay - 1];
+}

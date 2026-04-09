@@ -1,38 +1,50 @@
 export default function UserSelector({ users, currentUserId, onChange }) {
-  const current = users.find((u) => u.id === currentUserId) || users[0];
-
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-      <select
-        value={currentUserId}
-        onChange={(e) => onChange(e.target.value)}
-        style={{
-          background: "rgba(255,255,255,0.12)",
-          border: "1px solid rgba(255,255,255,0.2)",
-          borderRadius: 8,
-          color: "#fff",
-          padding: "6px 10px",
-          fontSize: 13,
-          fontWeight: 600,
-          cursor: "pointer",
-          outline: "none",
-          appearance: "none",
-          WebkitAppearance: "none",
-          paddingRight: 28,
-          backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E")`,
-          backgroundRepeat: "no-repeat",
-          backgroundPosition: "right 8px center",
-        }}
-      >
-        {users.map((u) => (
-          <option key={u.id} value={u.id} style={{ color: "#1a1a2e" }}>
+    <div style={{ display: "flex", background: "rgba(255,255,255,0.08)", borderRadius: 10, padding: 3 }}>
+      {users.map((u) => {
+        const active = u.id === currentUserId;
+        return (
+          <button
+            key={u.id}
+            onClick={() => onChange(u.id)}
+            style={{
+              flex: 1,
+              padding: "8px 16px",
+              borderRadius: 8,
+              border: "none",
+              background: active ? "rgba(255,255,255,0.18)" : "transparent",
+              color: active ? "#fff" : "rgba(255,255,255,0.45)",
+              fontSize: 13,
+              fontWeight: active ? 700 : 500,
+              cursor: "pointer",
+              transition: "all 0.2s ease",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: 8,
+            }}
+          >
+            <span
+              style={{
+                width: 24,
+                height: 24,
+                borderRadius: "50%",
+                background: active ? (u.id === "brad" ? "#2563eb" : "#e11d48") : "rgba(255,255,255,0.1)",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                fontSize: 11,
+                fontWeight: 700,
+                color: active ? "#fff" : "rgba(255,255,255,0.4)",
+                flexShrink: 0,
+              }}
+            >
+              {u.name.charAt(0)}
+            </span>
             {u.name}
-          </option>
-        ))}
-      </select>
-      <span style={{ fontSize: 10, color: "rgba(255,255,255,0.5)", fontStyle: "italic" }}>
-        {current.goal}
-      </span>
+          </button>
+        );
+      })}
     </div>
   );
 }

@@ -1,48 +1,260 @@
 import { useState, useCallback, useEffect } from "react";
 import { USERS } from "./plans";
 import { fetchUsers, fetchPlan, fetchWeekData, saveWeekData } from "./api";
-import { getWeekKey, formatWeekRange, getWeekNumber, shiftWeek } from "./calendarWeek";
+import { getWeekKey, formatWeekRange, getWeekNumber, shiftWeek, getDaysOfWeek, getDowFromDate } from "./calendarWeek";
 import UserSelector from "./components/UserSelector";
 import DayView from "./components/DayView";
 import WeeklyNotes from "./components/WeeklyNotes";
 import ProgressReport from "./components/ProgressReport";
+import CalendarGrid from "./components/CalendarGrid";
+import WorkoutTypePicker from "./components/WorkoutTypePicker";
 
-function initWeekData(plan) {
-  const data = { exercises: {}, swim: {}, recovery: {}, cardio: {}, notes: "", energy: "", bodyweight: "", milesWalked: "", milesBiked: "" };
-  plan.days.forEach((day) => {
-    day.sections.forEach((sec) => {
-      if (sec.type === "strength") {
-        sec.exercises.forEach((ex) => {
-          data.exercises[ex.id] = { weights: Array(4).fill(""), completed: Array(4).fill(false) };
-        });
-      }
-      if (sec.type === "swim") {
-        sec.items.forEach((_, i) => {
-          data.swim[`${day.id}_swim_${i}`] = false;
-        });
-      }
-      // Recovery items are engine-generated, no pre-init needed
-      if (sec.type === "cardio") {
-        sec.items.forEach((_, i) => {
-          data.cardio[`${day.id}_cardio_${i}`] = false;
-        });
-      }
-    });
+// Legacy schedule label → dow mapping for migration
+const LEGACY_SCHEDULE_MAP = {
+  Monday: "mon",
+  Tuesday: "tue",
+  Wednesday: "wed",
+  Thursday: "thu",
+  Friday: "fri",
+  Saturday: "sat",
+  Sunday: "sun",
+};
+
+function initWeekData() {
+  return {
+    days: {},
+    notes: "",
+    energy: "",
+    bodyweight: "",
+    milesWalked: "",
+    milesBiked: "",
+  };
+}
+
+function initDayData(workoutType) {
+  const data = { workoutTypeId: workoutType.id, exercises: {}, swim: {}, cardio: {}, recovery: {} };
+  workoutType.sections.forEach((sec) => {
+    if (sec.type === "strength") {
+      sec.exercises.forEach((ex) => {
+        data.exercises[ex.id] = { weights: Array(ex.sets || 4).fill(""), completed: Array(ex.sets || 4).fill(false) };
+      });
+    }
+    if (sec.type === "swim") {
+      sec.items.forEach((_, i) => {
+        data.swim[`${workoutType.id}_swim_${i}`] = false;
+      });
+    }
+    if (sec.type === "cardio") {
+      sec.items.forEach((_, i) => {
+        data.cardio[`${workoutType.id}_cardio_${i}`] = false;
+      });
+    }
   });
   return data;
 }
 
+/**
+ * Migrate V1 flat week data to V2 per-calendar-day format
+ */
+function migrateV1ToV2(saved, plan) {
+  const migrated = initWeekData();
+  migrated.bodyweight = saved.bodyweight || "";
+  migrated.energy = saved.energy || "";
+  migrated.notes = saved.notes || "";
+  migrated.milesWalked = saved.milesWalked || "";
+  migrated.milesBiked = saved.milesBiked || "";
+
+  // Map each workout type to a calendar day using its legacyId
+  plan.workoutTypes.forEach((wt) => {
+    if (!wt.legacyId) return;
+
+    // Determine which dow this legacy day maps to
+    // Use the old schedule field from the original plan structure
+    const legacyScheduleMap = {
+      day1: "mon",
+      day2: "wed",
+      day3: "fri",
+    };
+    const dow = legacyScheduleMap[wt.legacyId];
+    if (!dow) return;
+
+    const dayData = { workoutTypeId: wt.id, exercises: {}, swim: {}, cardio: {}, recovery: {} };
+    let hasAnyData = false;
+
+    // Migrate exercises
+    wt.sections.forEach((sec) => {
+      if (sec.type === "strength") {
+        sec.exercises.forEach((ex) => {
+          if (saved.exercises?.[ex.id]) {
+            dayData.exercises[ex.id] = saved.exercises[ex.id];
+            hasAnyData = true;
+          } else {
+            dayData.exercises[ex.id] = { weights: Array(ex.sets || 4).fill(""), completed: Array(ex.sets || 4).fill(false) };
+          }
+        });
+      }
+      if (sec.type === "swim") {
+        sec.items.forEach((_, i) => {
+          const oldKey = `${wt.legacyId}_swim_${i}`;
+          const newKey = `${wt.id}_swim_${i}`;
+          if (saved.swim?.[oldKey] !== undefined) {
+            dayData.swim[newKey] = saved.swim[oldKey];
+            hasAnyData = true;
+          } else {
+            dayData.swim[newKey] = false;
+          }
+        });
+      }
+      if (sec.type === "cardio") {
+        sec.items.forEach((_, i) => {
+          const oldKey = `${wt.legacyId}_cardio_${i}`;
+          const newKey = `${wt.id}_cardio_${i}`;
+          if (saved.cardio?.[oldKey] !== undefined) {
+            dayData.cardio[newKey] = saved.cardio[oldKey];
+            hasAnyData = true;
+          } else {
+            dayData.cardio[newKey] = false;
+          }
+        });
+      }
+    });
+
+    // Migrate recovery
+    const recoveryKeys = ["cold_plunge", "sauna", "red_light", "foam_roll", "stretch"];
+    recoveryKeys.forEach((rk) => {
+      const oldKey = `${wt.legacyId}_rec_${rk}`;
+      const newKey = `${wt.id}_rec_${rk}`;
+      if (saved.recovery?.[oldKey] !== undefined) {
+        dayData.recovery[newKey] = saved.recovery[oldKey];
+        hasAnyData = true;
+      }
+    });
+
+    if (hasAnyData) {
+      migrated.days[dow] = dayData;
+    }
+  });
+
+  return migrated;
+}
+
 function mergeWeekData(saved, plan) {
-  const fresh = initWeekData(plan);
-  if (!saved) return fresh;
+  if (!saved) return initWeekData();
+
+  // Detect V1 format (has flat exercises map, no days map)
+  if (saved.exercises && !saved.days) {
+    return migrateV1ToV2(saved, plan);
+  }
+
+  // V2 format — merge top-level fields
   return {
-    ...fresh,
-    ...saved,
-    exercises: { ...fresh.exercises, ...saved.exercises },
-    swim: { ...fresh.swim, ...saved.swim },
-    recovery: { ...fresh.recovery, ...saved.recovery },
-    cardio: { ...fresh.cardio, ...saved.cardio },
+    days: saved.days || {},
+    bodyweight: saved.bodyweight || "",
+    energy: saved.energy || "",
+    notes: saved.notes || "",
+    milesWalked: saved.milesWalked || "",
+    milesBiked: saved.milesBiked || "",
   };
+}
+
+/**
+ * Helper to look up exercise data across both V1 and V2 week data formats
+ * Used by ProgressReport for historical lookback
+ */
+export function getExerciseFromWeekData(weekData, exerciseId) {
+  if (!weekData) return null;
+
+  // V2 format: search across all calendar days
+  if (weekData.days) {
+    for (const dow of Object.keys(weekData.days)) {
+      const dayExercises = weekData.days[dow]?.exercises;
+      if (dayExercises?.[exerciseId]) {
+        return dayExercises[exerciseId];
+      }
+    }
+  }
+
+  // V1 format fallback
+  if (weekData.exercises?.[exerciseId]) {
+    return weekData.exercises[exerciseId];
+  }
+
+  return null;
+}
+
+/**
+ * Get completion stats across both V1 and V2 formats
+ */
+export function getWeekCompletion(weekData, plan) {
+  if (!weekData) return 0;
+
+  let total = 0;
+  let done = 0;
+
+  const workoutTypes = plan.workoutTypes || plan.days || [];
+
+  // V2 format: iterate calendar days
+  if (weekData.days) {
+    for (const [dow, dayData] of Object.entries(weekData.days)) {
+      if (!dayData.workoutTypeId) continue;
+      const wt = workoutTypes.find((w) => w.id === dayData.workoutTypeId);
+      if (!wt) continue;
+
+      wt.sections.forEach((sec) => {
+        if (sec.type === "strength") {
+          sec.exercises.forEach((ex) => {
+            const d = dayData.exercises?.[ex.id];
+            for (let i = 0; i < ex.sets; i++) {
+              total++;
+              if (d?.completed[i]) done++;
+            }
+          });
+        }
+        if (sec.type === "swim") {
+          sec.items.forEach((_, i) => {
+            total++;
+            if (dayData.swim?.[`${wt.id}_swim_${i}`]) done++;
+          });
+        }
+        if (sec.type === "cardio") {
+          sec.items.forEach((_, i) => {
+            total++;
+            if (dayData.cardio?.[`${wt.id}_cardio_${i}`]) done++;
+          });
+        }
+      });
+    }
+    return total > 0 ? Math.round((done / total) * 100) : 0;
+  }
+
+  // V1 format fallback
+  workoutTypes.forEach((day) => {
+    day.sections.forEach((sec) => {
+      if (sec.type === "strength") {
+        sec.exercises.forEach((ex) => {
+          const d = weekData.exercises?.[ex.id];
+          for (let i = 0; i < ex.sets; i++) {
+            total++;
+            if (d?.completed[i]) done++;
+          }
+        });
+      }
+      if (sec.type === "swim") {
+        sec.items.forEach((_, i) => {
+          total++;
+          if (weekData.swim?.[`${day.id}_swim_${i}`]) done++;
+        });
+      }
+      if (sec.type === "cardio") {
+        sec.items.forEach((_, i) => {
+          total++;
+          if (weekData.cardio?.[`${day.id}_cardio_${i}`]) done++;
+        });
+      }
+    });
+  });
+
+  return total > 0 ? Math.round((done / total) * 100) : 0;
 }
 
 export default function WorkoutTracker() {
@@ -51,7 +263,9 @@ export default function WorkoutTracker() {
   const [plan, setPlan] = useState(null);
   const [currentWeekKey, setCurrentWeekKey] = useState(() => getWeekKey(new Date()));
   const [weekData, setWeekDataState] = useState(null);
-  const [activeDay, setActiveDay] = useState(0);
+  const [selectedDow, setSelectedDow] = useState(null);
+  const [showPicker, setShowPicker] = useState(false);
+  const [pickerDow, setPickerDow] = useState(null);
   const [view, setView] = useState("workout"); // "workout" | "log" | "progress"
   const [loading, setLoading] = useState(true);
   const [saveStatus, setSaveStatus] = useState("");
@@ -71,7 +285,15 @@ export default function WorkoutTracker() {
       setCurrentWeekKey(wk);
       const raw = await fetchWeekData(userId, wk);
       setWeekDataState(mergeWeekData(raw, userPlan));
-      setActiveDay(0);
+
+      // Auto-select today's dow if it has a workout, otherwise null
+      const todayDow = getDowFromDate(new Date());
+      const todayWeekKey = getWeekKey(new Date());
+      if (wk === todayWeekKey) {
+        setSelectedDow(todayDow);
+      } else {
+        setSelectedDow(null);
+      }
     } catch (e) {
       console.error("Failed to load user data:", e);
     }
@@ -105,6 +327,7 @@ export default function WorkoutTracker() {
   const changeWeek = async (dir) => {
     const newKey = shiftWeek(currentWeekKey, dir);
     setCurrentWeekKey(newKey);
+    setSelectedDow(null);
     const raw = await fetchWeekData(currentUserId, newKey);
     setWeekDataState(mergeWeekData(raw, plan));
   };
@@ -112,16 +335,88 @@ export default function WorkoutTracker() {
   const goToCurrentWeek = async () => {
     const now = getWeekKey(new Date());
     setCurrentWeekKey(now);
+    setSelectedDow(getDowFromDate(new Date()));
     const raw = await fetchWeekData(currentUserId, now);
     setWeekDataState(mergeWeekData(raw, plan));
   };
 
   const resetWeek = async () => {
     if (confirm("Reset all data for " + formatWeekRange(currentWeekKey) + "?")) {
-      const fresh = initWeekData(plan);
+      const fresh = initWeekData();
       setWeekDataState(fresh);
+      setSelectedDow(null);
       await saveWeekData(currentUserId, currentWeekKey, fresh);
     }
+  };
+
+  // Handle calendar day tap
+  const handleDayTap = (dow) => {
+    setView("workout");
+    const dayData = weekData.days?.[dow];
+    if (dayData?.workoutTypeId) {
+      // Day has a workout — show it
+      setSelectedDow(dow);
+      setShowPicker(false);
+    } else {
+      // Empty day — show workout type picker
+      setPickerDow(dow);
+      setShowPicker(true);
+    }
+  };
+
+  // Handle workout type selection from picker
+  const handleWorkoutTypeSelect = (typeId) => {
+    const wt = plan.workoutTypes.find((w) => w.id === typeId);
+    if (!wt) return;
+
+    const dayData = initDayData(wt);
+    const updated = {
+      ...weekData,
+      days: { ...weekData.days, [pickerDow]: dayData },
+    };
+    setWeekData(updated);
+    setSelectedDow(pickerDow);
+    setShowPicker(false);
+    setPickerDow(null);
+  };
+
+  // Remove a workout from a day
+  const handleRemoveWorkout = (dow) => {
+    if (!confirm("Remove this workout from " + dow.toUpperCase() + "?")) return;
+    const updated = { ...weekData, days: { ...weekData.days } };
+    delete updated.days[dow];
+    setWeekData(updated);
+    setSelectedDow(null);
+  };
+
+  // Get scoped data for DayView (extracts the per-day data into the flat format sub-components expect)
+  const getScopedData = (dow) => {
+    const dayData = weekData.days?.[dow];
+    if (!dayData) return null;
+    return {
+      exercises: dayData.exercises || {},
+      swim: dayData.swim || {},
+      cardio: dayData.cardio || {},
+      recovery: dayData.recovery || {},
+    };
+  };
+
+  // Update scoped data back into the nested weekData
+  const setScopedData = (dow) => (scopedData) => {
+    const updated = {
+      ...weekData,
+      days: {
+        ...weekData.days,
+        [dow]: {
+          ...weekData.days[dow],
+          exercises: scopedData.exercises,
+          swim: scopedData.swim,
+          cardio: scopedData.cardio,
+          recovery: scopedData.recovery,
+        },
+      },
+    };
+    setWeekData(updated);
   };
 
   if (loading || !plan || !weekData) {
@@ -135,6 +430,14 @@ export default function WorkoutTracker() {
   }
 
   const currentUser = users.find((u) => u.id === currentUserId) || users[0];
+  const selectedDayData = selectedDow ? weekData.days?.[selectedDow] : null;
+  const selectedWorkoutType = selectedDayData
+    ? plan.workoutTypes.find((wt) => wt.id === selectedDayData.workoutTypeId)
+    : null;
+  const scopedData = selectedDow ? getScopedData(selectedDow) : null;
+
+  // Get label for the picker day
+  const pickerDayInfo = pickerDow ? getDaysOfWeek(currentWeekKey).find((d) => d.dow === pickerDow) : null;
 
   return (
     <div
@@ -151,30 +454,17 @@ export default function WorkoutTracker() {
       <div
         style={{
           background: "linear-gradient(135deg, #1a1a2e 0%, #16213e 100%)",
-          padding: "20px 16px 16px",
+          padding: "16px 16px 14px",
           color: "#fff",
         }}
       >
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 12 }}>
-          <div>
-            <div style={{ fontSize: 20, fontWeight: 800, letterSpacing: -0.5 }}>WORKOUT TRACKER</div>
-            <UserSelector users={users} currentUserId={currentUserId} onChange={switchUser} />
-          </div>
-          <div
-            style={{
-              fontSize: 9,
-              background: "rgba(255,255,255,0.1)",
-              padding: "4px 8px",
-              borderRadius: 4,
-              color: "rgba(255,255,255,0.7)",
-            }}
-          >
-            {saveStatus === "saving" ? "Saving..." : saveStatus === "saved" ? "\u2713 Saved" : ""}
-          </div>
+        {/* User toggle */}
+        <div style={{ marginBottom: 14 }}>
+          <UserSelector users={users} currentUserId={currentUserId} onChange={switchUser} />
         </div>
 
-        {/* Week selector */}
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 16, marginBottom: 12 }}>
+        {/* Week selector + save status */}
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 16 }}>
           <button
             onClick={() => changeWeek(-1)}
             style={{
@@ -206,6 +496,11 @@ export default function WorkoutTracker() {
                 </span>
               )}
             </div>
+            {saveStatus && (
+              <div style={{ fontSize: 9, color: "rgba(255,255,255,0.5)", marginTop: 4 }}>
+                {saveStatus === "saving" ? "Saving..." : "\u2713 Saved"}
+              </div>
+            )}
           </div>
           <button
             onClick={() => changeWeek(1)}
@@ -226,150 +521,28 @@ export default function WorkoutTracker() {
             {"\u203A"}
           </button>
         </div>
-
-        {/* Quick stats */}
-        <div style={{ display: "flex", gap: 8 }}>
-          <div style={{ flex: 1 }}>
-            <label style={{ fontSize: 9, color: "rgba(255,255,255,0.5)", fontWeight: 600, letterSpacing: 0.5 }}>BODYWEIGHT</label>
-            <input
-              type="text"
-              inputMode="decimal"
-              value={weekData.bodyweight || ""}
-              onChange={(e) => setWeekData({ ...weekData, bodyweight: e.target.value })}
-              placeholder="lbs"
-              style={{
-                width: "100%",
-                background: "rgba(255,255,255,0.08)",
-                border: "1px solid rgba(255,255,255,0.15)",
-                borderRadius: 8,
-                color: "#fff",
-                padding: "8px 10px",
-                fontSize: 14,
-                fontWeight: 600,
-                marginTop: 4,
-                outline: "none",
-                fontFamily: "'SF Mono', monospace",
-              }}
-            />
-          </div>
-          <div style={{ flex: 1 }}>
-            <label style={{ fontSize: 9, color: "rgba(255,255,255,0.5)", fontWeight: 600, letterSpacing: 0.5 }}>ENERGY (1–10)</label>
-            <input
-              type="text"
-              inputMode="numeric"
-              value={weekData.energy || ""}
-              onChange={(e) => setWeekData({ ...weekData, energy: e.target.value })}
-              placeholder="—"
-              style={{
-                width: "100%",
-                background: "rgba(255,255,255,0.08)",
-                border: "1px solid rgba(255,255,255,0.15)",
-                borderRadius: 8,
-                color: "#fff",
-                padding: "8px 10px",
-                fontSize: 14,
-                fontWeight: 600,
-                marginTop: 4,
-                outline: "none",
-                fontFamily: "'SF Mono', monospace",
-              }}
-            />
-          </div>
-        </div>
-
-        {/* Cardio tracking row */}
-        <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
-          <div style={{ flex: 1 }}>
-            <label style={{ fontSize: 9, color: "rgba(255,255,255,0.5)", fontWeight: 600, letterSpacing: 0.5 }}>MILES WALKED/RAN</label>
-            <input
-              type="text"
-              inputMode="decimal"
-              value={weekData.milesWalked || ""}
-              onChange={(e) => setWeekData({ ...weekData, milesWalked: e.target.value })}
-              placeholder="0"
-              style={{
-                width: "100%",
-                background: "rgba(255,255,255,0.08)",
-                border: "1px solid rgba(255,255,255,0.15)",
-                borderRadius: 8,
-                color: "#fff",
-                padding: "8px 10px",
-                fontSize: 14,
-                fontWeight: 600,
-                marginTop: 4,
-                outline: "none",
-                fontFamily: "'SF Mono', monospace",
-              }}
-            />
-          </div>
-          <div style={{ flex: 1 }}>
-            <label style={{ fontSize: 9, color: "rgba(255,255,255,0.5)", fontWeight: 600, letterSpacing: 0.5 }}>MILES BIKED</label>
-            <input
-              type="text"
-              inputMode="decimal"
-              value={weekData.milesBiked || ""}
-              onChange={(e) => setWeekData({ ...weekData, milesBiked: e.target.value })}
-              placeholder="0"
-              style={{
-                width: "100%",
-                background: "rgba(255,255,255,0.08)",
-                border: "1px solid rgba(255,255,255,0.15)",
-                borderRadius: 8,
-                color: "#fff",
-                padding: "8px 10px",
-                fontSize: 14,
-                fontWeight: 600,
-                marginTop: 4,
-                outline: "none",
-                fontFamily: "'SF Mono', monospace",
-              }}
-            />
-          </div>
-        </div>
       </div>
 
-      {/* Tabs */}
+      {/* Calendar Grid + View Tabs */}
+      <CalendarGrid
+        weekKey={currentWeekKey}
+        weekData={weekData}
+        plan={plan}
+        selectedDow={view === "workout" ? selectedDow : null}
+        onDayTap={handleDayTap}
+      />
       <div
         style={{
           display: "flex",
           background: "#fff",
           borderBottom: "1px solid #e5e7eb",
-          position: "sticky",
-          top: 0,
-          zIndex: 10,
         }}
       >
-        {plan.days.map((day, i) => (
-          <button
-            key={day.id}
-            onClick={() => {
-              setActiveDay(i);
-              setView("workout");
-            }}
-            style={{
-              flex: 1,
-              padding: "12px 4px 10px",
-              background: activeDay === i && view === "workout" ? "#fff" : "#f9fafb",
-              border: "none",
-              borderBottom: activeDay === i && view === "workout" ? `3px solid ${day.color}` : "3px solid transparent",
-              cursor: "pointer",
-              textAlign: "center",
-              transition: "all 0.15s ease",
-            }}
-          >
-            <div style={{ fontSize: 10, fontWeight: 700, color: activeDay === i && view === "workout" ? day.color : "#9ca3af", letterSpacing: 0.5 }}>
-              {day.optional ? "OPT" : day.schedule.substring(0, 3).toUpperCase()}
-            </div>
-            <div style={{ fontSize: 12, fontWeight: 600, color: activeDay === i && view === "workout" ? "#1a1a2e" : "#6b7280", marginTop: 2 }}>
-              {day.optional ? "Climb" : `Day ${day.number}`}
-            </div>
-          </button>
-        ))}
         <button
           onClick={() => setView("progress")}
           style={{
-            flex: 0.7,
-            padding: "12px 4px 10px",
+            flex: 1,
+            padding: "10px 4px 8px",
             background: view === "progress" ? "#fff" : "#f9fafb",
             border: "none",
             borderBottom: view === "progress" ? "3px solid #059669" : "3px solid transparent",
@@ -380,13 +553,12 @@ export default function WorkoutTracker() {
           <div style={{ fontSize: 10, fontWeight: 700, color: view === "progress" ? "#059669" : "#9ca3af", letterSpacing: 0.5 }}>
             STATS
           </div>
-          <div style={{ fontSize: 12, fontWeight: 600, color: view === "progress" ? "#1a1a2e" : "#6b7280", marginTop: 2 }}>Progress</div>
         </button>
         <button
           onClick={() => setView("log")}
           style={{
-            flex: 0.7,
-            padding: "12px 4px 10px",
+            flex: 1,
+            padding: "10px 4px 8px",
             background: view === "log" ? "#fff" : "#f9fafb",
             border: "none",
             borderBottom: view === "log" ? "3px solid #d97706" : "3px solid transparent",
@@ -397,14 +569,31 @@ export default function WorkoutTracker() {
           <div style={{ fontSize: 10, fontWeight: 700, color: view === "log" ? "#d97706" : "#9ca3af", letterSpacing: 0.5 }}>
             LOG
           </div>
-          <div style={{ fontSize: 12, fontWeight: 600, color: view === "log" ? "#1a1a2e" : "#6b7280", marginTop: 2 }}>Notes</div>
         </button>
       </div>
 
       {/* Content */}
       <div style={{ padding: "16px 14px" }}>
-        {view === "workout" && (
-          <DayView day={plan.days[activeDay]} weekData={weekData} setWeekData={setWeekData} />
+        {view === "workout" && selectedWorkoutType && scopedData && (
+          <DayView
+            day={selectedWorkoutType}
+            weekData={scopedData}
+            setWeekData={setScopedData(selectedDow)}
+            calendarDay={selectedDow}
+            calendarDate={getDaysOfWeek(currentWeekKey).find((d) => d.dow === selectedDow)?.label}
+            onRemove={() => handleRemoveWorkout(selectedDow)}
+          />
+        )}
+        {view === "workout" && !selectedWorkoutType && (
+          <div style={{ textAlign: "center", padding: "40px 20px" }}>
+            <div style={{ fontSize: 40, marginBottom: 12 }}>📅</div>
+            <div style={{ fontSize: 16, fontWeight: 700, color: "#1a1a2e", marginBottom: 6 }}>
+              {selectedDow ? "No workout logged" : "Select a day"}
+            </div>
+            <div style={{ fontSize: 13, color: "#5a5a7a", lineHeight: 1.5 }}>
+              Tap a day on the calendar to log a workout or view your progress.
+            </div>
+          </div>
         )}
         {view === "progress" && (
           <ProgressReport userId={currentUserId} plan={plan} currentWeekKey={currentWeekKey} />
@@ -413,6 +602,18 @@ export default function WorkoutTracker() {
           <WeeklyNotes plan={plan} weekData={weekData} setWeekData={setWeekData} weekLabel={formatWeekRange(currentWeekKey)} onReset={resetWeek} />
         )}
       </div>
+
+      {/* Workout Type Picker Modal */}
+      {showPicker && pickerDow && (
+        <WorkoutTypePicker
+          plan={plan}
+          weekData={weekData}
+          targetDay={pickerDow}
+          targetLabel={pickerDayInfo ? `${pickerDayInfo.dowLabel}, ${pickerDayInfo.label}` : pickerDow.toUpperCase()}
+          onSelect={handleWorkoutTypeSelect}
+          onClose={() => { setShowPicker(false); setPickerDow(null); }}
+        />
+      )}
     </div>
   );
 }

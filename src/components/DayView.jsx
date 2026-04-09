@@ -3,7 +3,7 @@ import SwimSection from "./SwimSection";
 import CardioSection from "./CardioSection";
 import RecoverySection from "./RecoverySection";
 
-export default function DayView({ day, weekData, setWeekData }) {
+export default function DayView({ day, weekData, setWeekData, calendarDay, calendarDate, onRemove }) {
   // Calculate completion
   let total = 0;
   let done = 0;
@@ -49,8 +49,8 @@ export default function DayView({ day, weekData, setWeekData }) {
         >
           <span style={{ fontSize: 16 }}>⚡</span>
           <div>
-            <div style={{ fontSize: 12, fontWeight: 700, color: day.color }}>OPTIONAL DAY</div>
-            <div style={{ fontSize: 11, color: "#5a5a7a" }}>Do this on a rest day when energy is good. No guilt if you skip it.</div>
+            <div style={{ fontSize: 12, fontWeight: 700, color: day.color }}>OPTIONAL WORKOUT</div>
+            <div style={{ fontSize: 11, color: "#5a5a7a" }}>Do this when energy is good. No guilt if you skip it.</div>
           </div>
         </div>
       )}
@@ -67,15 +67,12 @@ export default function DayView({ day, weekData, setWeekData }) {
       >
         <div
           style={{
-            fontSize: 36,
-            fontWeight: 800,
-            lineHeight: 1,
-            color: day.color,
-            fontFamily: "'SF Mono', 'Fira Code', monospace",
+            width: 12,
+            height: 40,
+            borderRadius: 6,
+            background: day.color,
           }}
-        >
-          {String(day.number).padStart(2, "0")}
-        </div>
+        />
         <div style={{ flex: 1 }}>
           <div style={{ fontSize: 16, fontWeight: 800, textTransform: "uppercase", letterSpacing: 0.5, color: "#1a1a2e" }}>
             {day.name}
@@ -83,7 +80,11 @@ export default function DayView({ day, weekData, setWeekData }) {
           <div style={{ fontSize: 11, color: "#5a5a7a" }}>{day.desc}</div>
         </div>
         <div style={{ textAlign: "right" }}>
-          <div style={{ fontSize: 13, fontWeight: 700, fontFamily: "'SF Mono', 'Fira Code', monospace" }}>{day.schedule}</div>
+          {calendarDate && (
+            <div style={{ fontSize: 13, fontWeight: 700, fontFamily: "'SF Mono', 'Fira Code', monospace", color: day.color }}>
+              {calendarDate}
+            </div>
+          )}
           <div style={{ fontSize: 11, color: "#5a5a7a" }}>{day.duration}</div>
         </div>
       </div>
@@ -117,6 +118,27 @@ export default function DayView({ day, weekData, setWeekData }) {
           return <RecoverySection key={i} section={sec} day={day} weekData={weekData} setWeekData={setWeekData} />;
         return null;
       })}
+
+      {/* Remove workout button */}
+      {onRemove && (
+        <button
+          onClick={onRemove}
+          style={{
+            width: "100%",
+            padding: "10px",
+            marginTop: 16,
+            borderRadius: 10,
+            border: "1.5px solid #fca5a5",
+            background: "#fff",
+            color: "#dc2626",
+            fontSize: 12,
+            fontWeight: 600,
+            cursor: "pointer",
+          }}
+        >
+          Remove workout from this day
+        </button>
+      )}
     </div>
   );
 }

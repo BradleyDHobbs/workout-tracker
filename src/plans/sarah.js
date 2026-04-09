@@ -1,15 +1,22 @@
-// Placeholder plan for Heather — customize with her actual exercises
+// Heather's workout plan
 export const HEATHER_PLAN = {
-  days: [
+  workoutTypes: [
     {
-      id: "day1",
-      number: 1,
+      id: "upper_body",
+      legacyId: "day1",
       name: "Upper Body",
-      schedule: "Monday",
       desc: "Push + Pull \u00b7 Machine circuit",
       duration: "~45 min",
       color: "#e11d48",
       sections: [
+        {
+          type: "cardio",
+          title: "Warmup",
+          subtitle: "5\u201310 min",
+          items: [
+            { label: "Treadmill Walk", detail: "3.0\u20133.5 mph, 1\u20133% incline \u2014 get the blood flowing" },
+          ],
+        },
         {
           type: "strength",
           title: "Upper Circuit",
@@ -29,14 +36,21 @@ export const HEATHER_PLAN = {
       ],
     },
     {
-      id: "day2",
-      number: 2,
+      id: "lower_body",
+      legacyId: "day2",
       name: "Lower Body",
-      schedule: "Wednesday",
       desc: "Legs + Core \u00b7 Build strength base",
       duration: "~45 min",
       color: "#7c3aed",
       sections: [
+        {
+          type: "cardio",
+          title: "Warmup",
+          subtitle: "5\u201310 min",
+          items: [
+            { label: "Treadmill Walk", detail: "3.0\u20133.5 mph, 1\u20133% incline \u2014 get the blood flowing" },
+          ],
+        },
         {
           type: "strength",
           title: "Lower Circuit",
@@ -63,14 +77,21 @@ export const HEATHER_PLAN = {
       ],
     },
     {
-      id: "day3",
-      number: 3,
+      id: "full_body_cardio",
+      legacyId: "day3",
       name: "Full Body + Cardio",
-      schedule: "Friday",
       desc: "Mix day \u00b7 Lighter weights, more reps",
       duration: "~50 min",
       color: "#059669",
       sections: [
+        {
+          type: "cardio",
+          title: "Warmup",
+          subtitle: "5\u201310 min",
+          items: [
+            { label: "Treadmill Walk", detail: "3.0\u20133.5 mph, 1\u20133% incline \u2014 get the blood flowing" },
+          ],
+        },
         {
           type: "strength",
           title: "Full Body Circuit",

@@ -7,6 +7,8 @@ A multi-user workout tracking app with smart recovery coaching, built for person
 ## Features
 
 - **Multi-user** — Switch between users via dropdown (no auth needed)
+- **Flexible calendar scheduling** — Mon-Sun calendar grid, tap any day to log a workout. No fixed day assignments — work out when you want
+- **Smart workout suggestions** — When you tap a day, the app suggests what workout type to do based on what you've done that week (designed for future Claude API integration)
 - **Calendar-based weeks** — Auto-detects current ISO week, browse past weeks with arrows
 - **Smart recovery coach** — Rules engine analyzes your workout (exercises, sets, supersets, swim yardage) and recommends recovery with priority levels and contextual reasoning
 - **Context-aware stretch guide** — Expandable stretch recommendations matched to muscles worked, with SVG stick-figure illustrations and instructions
@@ -70,14 +72,15 @@ users/{userId}/weeks/2026-W15.json
 
 ```
 src/
-  WorkoutTracker.jsx        # Main app shell
+  WorkoutTracker.jsx        # Main app shell + data model + V1→V2 migration
   api.js                    # API abstraction (localStorage dev / HTTP prod)
-  calendarWeek.js           # ISO 8601 week helpers
+  calendarWeek.js           # ISO 8601 week helpers + calendar grid helpers
   recoveryEngine.js         # Smart recovery scoring engine
+  suggestionEngine.js       # Workout type suggestion engine (Claude API-ready)
   stretches.js              # Stretch database with muscle mapping
   machines.js               # Matrix Fitness machine data
-  plans/                    # Per-user workout plans
-  components/               # React components
+  plans/                    # Per-user workout types (workoutTypes[])
+  components/               # React components (CalendarGrid, WorkoutTypePicker, etc.)
 infra/
   stack.ts                  # AWS CDK stack
   lambda/index.mjs          # API handler

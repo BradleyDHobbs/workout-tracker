@@ -1,14 +1,21 @@
 export const BRAD_PLAN = {
-  days: [
+  workoutTypes: [
     {
-      id: "day1",
-      number: 1,
+      id: "strength_swim",
+      legacyId: "day1",
       name: "Full Body Strength + Swim",
-      schedule: "Monday",
       desc: "Compound lifts \u2192 Pool conditioning \u2192 Recovery",
       duration: "~60 min",
       color: "#2563eb",
       sections: [
+        {
+          type: "cardio",
+          title: "Warmup",
+          subtitle: "5\u201310 min",
+          items: [
+            { label: "Treadmill Walk", detail: "3.0\u20133.5 mph, 1\u20133% incline \u2014 get the blood flowing" },
+          ],
+        },
         {
           type: "strength",
           title: "Machine Circuit",
@@ -37,10 +44,9 @@ export const BRAD_PLAN = {
       ],
     },
     {
-      id: "day2",
-      number: 2,
+      id: "swim_conditioning",
+      legacyId: "day2",
       name: "Swim Conditioning",
-      schedule: "Wednesday",
       desc: "Endurance focus \u00b7 Interval training \u00b7 Full recovery",
       duration: "~50 min",
       color: "#0891b2",
@@ -59,14 +65,21 @@ export const BRAD_PLAN = {
       ],
     },
     {
-      id: "day3",
-      number: 3,
+      id: "full_body_cardio",
+      legacyId: "day3",
       name: "Full Body + Accessories + Cardio",
-      schedule: "Friday",
       desc: "Volume day \u00b7 Supersets \u00b7 Cardio finisher",
       duration: "~60 min",
       color: "#059669",
       sections: [
+        {
+          type: "cardio",
+          title: "Warmup",
+          subtitle: "5\u201310 min",
+          items: [
+            { label: "Treadmill Walk", detail: "3.0\u20133.5 mph, 1\u20133% incline \u2014 get the blood flowing" },
+          ],
+        },
         {
           type: "strength",
           title: "Compounds",
@@ -104,10 +117,9 @@ export const BRAD_PLAN = {
       ],
     },
     {
-      id: "day4",
-      number: 4,
+      id: "active_recovery",
+      legacyId: "day4",
       name: "Active Recovery \u2014 Climbmill",
-      schedule: "Optional",
       desc: "Low-key cardio \u00b7 Use on a rest day when energy allows",
       duration: "~30 min",
       color: "#d97706",

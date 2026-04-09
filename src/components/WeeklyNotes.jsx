@@ -1,8 +1,91 @@
 export default function WeeklyNotes({ plan, weekData, setWeekData, weekLabel, onReset }) {
+  const inputStyle = {
+    width: "100%",
+    border: "1.5px solid #e5e7eb",
+    borderRadius: 10,
+    padding: "10px 12px",
+    fontSize: 14,
+    fontWeight: 600,
+    fontFamily: "'SF Mono', monospace",
+    outline: "none",
+    background: "#fff",
+  };
+
+  const labelStyle = {
+    fontSize: 10,
+    fontWeight: 700,
+    color: "#6b7280",
+    letterSpacing: 0.5,
+    marginBottom: 4,
+    textTransform: "uppercase",
+  };
+
   return (
     <div>
-      <div style={{ fontSize: 16, fontWeight: 800, color: "#1a1a2e", marginBottom: 12 }}>WEEKLY NOTES</div>
+      <div style={{ fontSize: 16, fontWeight: 800, color: "#1a1a2e", marginBottom: 12 }}>WEEKLY LOG</div>
 
+      {/* Weekly tracking fields */}
+      <div
+        style={{
+          background: "#fff",
+          borderRadius: 12,
+          padding: 14,
+          marginBottom: 16,
+          border: "1.5px solid #e5e7eb",
+        }}
+      >
+        <div style={{ display: "flex", gap: 10, marginBottom: 10 }}>
+          <div style={{ flex: 1 }}>
+            <div style={labelStyle}>Bodyweight (lbs)</div>
+            <input
+              type="text"
+              inputMode="decimal"
+              value={weekData.bodyweight || ""}
+              onChange={(e) => setWeekData({ ...weekData, bodyweight: e.target.value })}
+              placeholder="--"
+              style={inputStyle}
+            />
+          </div>
+          <div style={{ flex: 1 }}>
+            <div style={labelStyle}>Energy (1-10)</div>
+            <input
+              type="text"
+              inputMode="numeric"
+              value={weekData.energy || ""}
+              onChange={(e) => setWeekData({ ...weekData, energy: e.target.value })}
+              placeholder="--"
+              style={inputStyle}
+            />
+          </div>
+        </div>
+        <div style={{ display: "flex", gap: 10 }}>
+          <div style={{ flex: 1 }}>
+            <div style={labelStyle}>Miles Walked/Ran</div>
+            <input
+              type="text"
+              inputMode="decimal"
+              value={weekData.milesWalked || ""}
+              onChange={(e) => setWeekData({ ...weekData, milesWalked: e.target.value })}
+              placeholder="0"
+              style={inputStyle}
+            />
+          </div>
+          <div style={{ flex: 1 }}>
+            <div style={labelStyle}>Miles Biked</div>
+            <input
+              type="text"
+              inputMode="decimal"
+              value={weekData.milesBiked || ""}
+              onChange={(e) => setWeekData({ ...weekData, milesBiked: e.target.value })}
+              placeholder="0"
+              style={inputStyle}
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* Notes */}
+      <div style={{ fontSize: 12, fontWeight: 700, color: "#6b7280", letterSpacing: 0.5, marginBottom: 6, textTransform: "uppercase" }}>Notes</div>
       <textarea
         value={weekData.notes || ""}
         onChange={(e) => setWeekData({ ...weekData, notes: e.target.value })}
@@ -39,8 +122,8 @@ export default function WeeklyNotes({ plan, weekData, setWeekData, weekLabel, on
 
       <div style={{ marginBottom: 16 }}>
         <div style={{ fontSize: 13, fontWeight: 700, color: "#1a1a2e", marginBottom: 8 }}>MACHINES IN YOUR PLAN</div>
-        {plan.days.map((day) =>
-          day.sections
+        {(plan.workoutTypes || plan.days || []).map((wt) =>
+          wt.sections
             .filter((s) => s.type === "strength")
             .map((sec) =>
               sec.exercises.map((ex) => (

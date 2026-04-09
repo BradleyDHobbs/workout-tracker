@@ -46,9 +46,28 @@ export async function fetchUsers() {
   return USERS;
 }
 
+/**
+ * Normalize a plan that may have old `days[]` format to new `workoutTypes[]` format.
+ * The API may return plans from S3 seed data that still use `days[]`.
+ */
+function normalizePlan(plan) {
+  if (plan.workoutTypes) return plan;
+  if (!plan.days) return plan;
+
+  return {
+    ...plan,
+    workoutTypes: plan.days.map((day) => {
+      const slugId = day.name.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/(^_|_$)/g, "");
+      const { number, schedule, ...rest } = day;
+      return { ...rest, id: slugId, legacyId: day.id };
+    }),
+  };
+}
+
 export async function fetchPlan(userId) {
   if (useRemote()) {
-    return apiFetch(`/users/${userId}/plan`);
+    const plan = await apiFetch(`/users/${userId}/plan`);
+    return normalizePlan(plan);
   }
   return PLANS[userId] || PLANS.brad;
 }
