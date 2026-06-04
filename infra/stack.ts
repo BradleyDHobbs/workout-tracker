@@ -37,10 +37,14 @@ class WorkoutTrackerStack extends cdk.Stack {
       runtime: lambda.Runtime.NODEJS_20_X,
       handler: "index.handler",
       code: lambda.Code.fromAsset(path.join(__dirname, "lambda")),
-      memorySize: 256,
-      timeout: cdk.Duration.seconds(10),
+      memorySize: 512,
+      timeout: cdk.Duration.seconds(30),
       environment: {
         DATA_BUCKET: dataBucket.bucketName,
+        AI_PROVIDER: this.node.tryGetContext("aiProvider") || "claude",
+        ANTHROPIC_API_KEY: this.node.tryGetContext("anthropicKey") || "",
+        OPENAI_API_KEY: this.node.tryGetContext("openaiKey") || "",
+        CHAT_API_TOKEN: this.node.tryGetContext("chatToken") || "",
       },
     });
 
@@ -54,9 +58,10 @@ class WorkoutTrackerStack extends cdk.Stack {
         allowMethods: [
           apigatewayv2.CorsHttpMethod.GET,
           apigatewayv2.CorsHttpMethod.PUT,
+          apigatewayv2.CorsHttpMethod.POST,
           apigatewayv2.CorsHttpMethod.OPTIONS,
         ],
-        allowHeaders: ["Content-Type"],
+        allowHeaders: ["Content-Type", "X-Chat-Token"],
       },
     });
 
@@ -71,6 +76,8 @@ class WorkoutTrackerStack extends cdk.Stack {
     httpApi.addRoutes({ path: "/users/{userId}/meta", methods: [apigatewayv2.HttpMethod.GET, apigatewayv2.HttpMethod.PUT], integration: lambdaIntegration });
     httpApi.addRoutes({ path: "/users/{userId}/weeks/{weekNum}", methods: [apigatewayv2.HttpMethod.GET, apigatewayv2.HttpMethod.PUT], integration: lambdaIntegration });
     httpApi.addRoutes({ path: "/users/{userId}/weeks", methods: [apigatewayv2.HttpMethod.GET], integration: lambdaIntegration });
+    httpApi.addRoutes({ path: "/users/{userId}/chat", methods: [apigatewayv2.HttpMethod.POST], integration: lambdaIntegration });
+    httpApi.addRoutes({ path: "/users/{userId}/custom-plans", methods: [apigatewayv2.HttpMethod.GET], integration: lambdaIntegration });
 
     // ---- CloudFront ----
     const originAccessIdentity = new cloudfront.OriginAccessIdentity(this, "OAI");

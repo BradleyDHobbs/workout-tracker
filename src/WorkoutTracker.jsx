@@ -1,6 +1,6 @@
 import { useState, useCallback, useEffect } from "react";
 import { USERS } from "./plans";
-import { fetchUsers, fetchPlan, fetchWeekData, saveWeekData } from "./api";
+import { fetchUsers, fetchPlan, fetchWeekData, saveWeekData, fetchCustomPlans } from "./api";
 import { getWeekKey, formatWeekRange, getWeekNumber, shiftWeek, getDaysOfWeek, getDowFromDate } from "./calendarWeek";
 import UserSelector from "./components/UserSelector";
 import DayView from "./components/DayView";
@@ -8,6 +8,8 @@ import WeeklyNotes from "./components/WeeklyNotes";
 import ProgressReport from "./components/ProgressReport";
 import CalendarGrid from "./components/CalendarGrid";
 import WorkoutTypePicker from "./components/WorkoutTypePicker";
+import ChatButton from "./components/ChatButton";
+import ChatPanel from "./components/ChatPanel";
 
 // Legacy schedule label → dow mapping for migration
 const LEGACY_SCHEDULE_MAP = {
@@ -266,6 +268,8 @@ export default function WorkoutTracker() {
   const [selectedDow, setSelectedDow] = useState(null);
   const [showPicker, setShowPicker] = useState(false);
   const [pickerDow, setPickerDow] = useState(null);
+  const [chatOpen, setChatOpen] = useState(false);
+  const [customPlans, setCustomPlans] = useState([]);
   const [view, setView] = useState("workout"); // "workout" | "log" | "progress"
   const [loading, setLoading] = useState(true);
   const [saveStatus, setSaveStatus] = useState("");
@@ -294,6 +298,9 @@ export default function WorkoutTracker() {
       } else {
         setSelectedDow(null);
       }
+
+      // Load custom AI-generated plans
+      fetchCustomPlans(userId).then(setCustomPlans).catch(() => setCustomPlans([]));
     } catch (e) {
       console.error("Failed to load user data:", e);
     }
@@ -366,7 +373,8 @@ export default function WorkoutTracker() {
 
   // Handle workout type selection from picker
   const handleWorkoutTypeSelect = (typeId) => {
-    const wt = plan.workoutTypes.find((w) => w.id === typeId);
+    const wt = plan.workoutTypes.find((w) => w.id === typeId)
+      || customPlans.find((w) => w.id === typeId);
     if (!wt) return;
 
     const dayData = initDayData(wt);
@@ -387,6 +395,22 @@ export default function WorkoutTracker() {
     delete updated.days[dow];
     setWeekData(updated);
     setSelectedDow(null);
+  };
+
+  // Handle AI-generated workout: add to current/selected day
+  const handleAIWorkout = (workout) => {
+    const targetDow = selectedDow || getDowFromDate(new Date());
+    const dayData = initDayData(workout);
+    const updated = {
+      ...weekData,
+      days: { ...weekData.days, [targetDow]: dayData },
+    };
+    setWeekData(updated);
+    setSelectedDow(targetDow);
+    setChatOpen(false);
+    setView("workout");
+    // Refresh custom plans list
+    fetchCustomPlans(currentUserId).then(setCustomPlans).catch(() => {});
   };
 
   // Get scoped data for DayView (extracts the per-day data into the flat format sub-components expect)
@@ -432,7 +456,8 @@ export default function WorkoutTracker() {
   const currentUser = users.find((u) => u.id === currentUserId) || users[0];
   const selectedDayData = selectedDow ? weekData.days?.[selectedDow] : null;
   const selectedWorkoutType = selectedDayData
-    ? plan.workoutTypes.find((wt) => wt.id === selectedDayData.workoutTypeId)
+    ? (plan.workoutTypes.find((wt) => wt.id === selectedDayData.workoutTypeId)
+      || customPlans.find((wt) => wt.id === selectedDayData.workoutTypeId))
     : null;
   const scopedData = selectedDow ? getScopedData(selectedDow) : null;
 
@@ -608,10 +633,22 @@ export default function WorkoutTracker() {
         <WorkoutTypePicker
           plan={plan}
           weekData={weekData}
+          customPlans={customPlans}
           targetDay={pickerDow}
           targetLabel={pickerDayInfo ? `${pickerDayInfo.dowLabel}, ${pickerDayInfo.label}` : pickerDow.toUpperCase()}
           onSelect={handleWorkoutTypeSelect}
           onClose={() => { setShowPicker(false); setPickerDow(null); }}
+        />
+      )}
+
+      {/* AI Chat */}
+      {!chatOpen && <ChatButton onClick={() => setChatOpen(true)} />}
+      {chatOpen && (
+        <ChatPanel
+          userId={currentUserId}
+          weekKey={currentWeekKey}
+          onUseWorkout={handleAIWorkout}
+          onClose={() => setChatOpen(false)}
         />
       )}
     </div>

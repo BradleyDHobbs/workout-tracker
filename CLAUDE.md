@@ -39,6 +39,17 @@ Each user has their own workout types, week data, and progress history. Users pi
 - Week data stored as `{userId}/weeks/2026-W15.json`
 - Skipped weeks simply have no data — no gaps to manage
 
+### AI Coach Chat (`src/components/ChatPanel.jsx`)
+- Floating chat button opens a bottom-sheet AI coach
+- Dual provider: Claude (Anthropic) or OpenAI, controlled by `AI_PROVIDER` env var
+- AI can answer questions about machines, stretches, recovery
+- AI can generate custom workout plans on demand ("give me a 30-min cardio plan")
+- Generated plans auto-save to S3 (`users/{userId}/custom-plans/`) for reuse
+- Custom plans appear in the WorkoutTypePicker with an "AI" badge
+- Lambda handles all AI calls — API keys never reach the browser
+- Simple API token (`X-Chat-Token`) secures the chat endpoint
+- System prompt includes: user's workout types, current week progress, available machines
+
 ### Smart Recovery Engine (`src/recoveryEngine.js`)
 - Dynamically analyzes each day's workout sections (strength, swim, cardio)
 - Counts exercises, total sets, checks for supersets, swim yardage, lower vs upper body
@@ -139,6 +150,8 @@ npm run dev              # Local dev server (port 3000, uses localStorage)
 npm run build            # Production build
 npm run infra:install    # Install CDK dependencies
 npm run infra:deploy     # Build + deploy to AWS
+# Deploy with AI keys:
+# cd infra && npx cdk deploy -c anthropicKey=sk-ant-xxx -c openaiKey=sk-xxx -c chatToken=your-secret -c aiProvider=claude
 npm run infra:destroy    # Tear down all AWS resources
 npm run infra:diff       # Preview infrastructure changes
 ```

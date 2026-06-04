@@ -1,6 +1,6 @@
 import { suggestWorkout } from "../suggestionEngine";
 
-export default function WorkoutTypePicker({ plan, weekData, targetDay, targetLabel, onSelect, onClose }) {
+export default function WorkoutTypePicker({ plan, weekData, customPlans = [], targetDay, targetLabel, onSelect, onClose }) {
   const suggestion = suggestWorkout({
     workoutTypes: plan.workoutTypes,
     weekData,
@@ -167,6 +167,45 @@ export default function WorkoutTypePicker({ plan, weekData, targetDay, targetLab
             );
           })}
         </div>
+
+        {/* AI-generated custom plans */}
+        {customPlans.length > 0 && (
+          <>
+            <div style={{ fontSize: 10, fontWeight: 700, color: "#f59e0b", letterSpacing: 0.5, marginTop: 12, marginBottom: 6 }}>
+              AI-GENERATED
+            </div>
+            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+              {customPlans.map((wt) => (
+                <button
+                  key={wt.id}
+                  onClick={() => onSelect(wt.id)}
+                  style={{
+                    width: "100%",
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 12,
+                    padding: "12px 14px",
+                    background: "#fffbeb",
+                    border: "1.5px solid #fef3c7",
+                    borderRadius: 12,
+                    cursor: "pointer",
+                    textAlign: "left",
+                  }}
+                >
+                  <div style={{ width: 10, height: 10, borderRadius: "50%", background: wt.color || "#f59e0b", flexShrink: 0 }} />
+                  <div style={{ flex: 1 }}>
+                    <div style={{ fontSize: 13, fontWeight: 700, color: "#1a1a2e" }}>
+                      {wt.name}
+                      <span style={{ fontSize: 8, fontWeight: 700, background: "#f59e0b", color: "#fff", padding: "2px 5px", borderRadius: 3, marginLeft: 6, letterSpacing: 0.5 }}>AI</span>
+                    </div>
+                    <div style={{ fontSize: 11, color: "#5a5a7a" }}>{wt.desc}</div>
+                  </div>
+                  <div style={{ fontSize: 11, color: "#9ca3af", fontFamily: "'SF Mono', monospace", flexShrink: 0 }}>{wt.duration}</div>
+                </button>
+              ))}
+            </div>
+          </>
+        )}
 
         <button
           onClick={onClose}

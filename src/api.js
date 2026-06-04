@@ -113,6 +113,38 @@ export async function fetchWeekRange(userId, weekKeys) {
   return weekKeys.map((k) => localGet(`${userId}_${k}`));
 }
 
+// ---------- AI Chat ----------
+
+function getChatToken() {
+  return import.meta.env.VITE_CHAT_TOKEN || "";
+}
+
+export async function sendChatMessage(userId, message, context = {}) {
+  if (useRemote()) {
+    const res = await fetch(`${API_URL}/users/${userId}/chat`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Chat-Token": getChatToken(),
+      },
+      body: JSON.stringify({ message, context }),
+    });
+    if (!res.ok) {
+      const text = await res.text();
+      throw new Error(`Chat API ${res.status}: ${text}`);
+    }
+    return res.json();
+  }
+  return { type: "answer", message: "AI chat requires the deployed API. Run `npm run infra:deploy` with API keys to enable." };
+}
+
+export async function fetchCustomPlans(userId) {
+  if (useRemote()) {
+    return apiFetch(`/users/${userId}/custom-plans`);
+  }
+  return localGet(`${userId}_custom_plans`) || [];
+}
+
 // ---------- Migration helper ----------
 
 export async function migrateLocalStorageToRemote(userId) {

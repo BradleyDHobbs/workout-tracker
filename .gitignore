@@ -4,3 +4,7 @@ cdk.out
 infra/cdk.out
 *.js.map
 *.d.ts
+
+# Local env (contains secrets) — keep .env.example tracked
+.env.local
+.env.*.local
